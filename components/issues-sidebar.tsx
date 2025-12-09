@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
-import { Check, X, ChevronRight, ChevronLeft, AlertTriangle, Info, AlertCircle, Zap, XCircle } from 'lucide-react';
-import { RedlineIssue } from '@/app/results/page';
+import { Check, X, ChevronRight, ChevronLeft, Info, AlertCircle, AlertTriangle, Zap, XCircle } from 'lucide-react';
+import type { RedlineIssue } from '@/types/redline';
+import { getSeverityConfig, getSeverityLabel, getSeverityBadgeClasses } from '@/utils/severity';
 
 export interface IssuesSidebarRef {
   scrollToIssue: (issueIndex: number) => void;
@@ -54,37 +55,16 @@ export const IssuesSidebar = forwardRef<IssuesSidebarRef, IssuesSidebarProps>(({
     }
   }));
 
-  const getSeverityIcon = (severity: number) => {
-    switch (severity) {
-      case 5: return <XCircle className="h-4 w-4 text-red-600" />;
-      case 4: return <AlertTriangle className="h-4 w-4 text-orange-600" />;
-      case 3: return <AlertCircle className="h-4 w-4 text-yellow-600" />;
-      case 2: return <Zap className="h-4 w-4 text-blue-600" />;
-      case 1: return <Info className="h-4 w-4 text-gray-600" />;
-      default: return <Info className="h-4 w-4 text-gray-600" />;
-    }
-  };
-
-  const getSeverityLabel = (severity: number) => {
-    switch (severity) {
-      case 5: return 'Critical';
-      case 4: return 'High';
-      case 3: return 'Medium';
-      case 2: return 'Low';
-      case 1: return 'Info';
-      default: return 'Info';
-    }
-  };
-
-  const getSeverityColor = (severity: number) => {
-    switch (severity) {
-      case 5: return 'bg-red-100 text-red-800 border-red-200';
-      case 4: return 'bg-orange-100 text-orange-800 border-orange-200';
-      case 3: return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-      case 2: return 'bg-blue-100 text-blue-800 border-blue-200';
-      case 1: return 'bg-gray-100 text-gray-800 border-gray-200';
-      default: return 'bg-gray-100 text-gray-800 border-gray-200';
-    }
+  const getSeverityIcon = (severity: number): React.ReactNode => {
+    const config = getSeverityConfig(severity);
+    const iconMap: Record<string, React.ReactNode> = {
+      Info: <Info className="h-4 w-4 text-gray-600" />,
+      Zap: <Zap className="h-4 w-4 text-blue-600" />,
+      AlertCircle: <AlertCircle className="h-4 w-4 text-yellow-600" />,
+      AlertTriangle: <AlertTriangle className="h-4 w-4 text-orange-600" />,
+      XCircle: <XCircle className="h-4 w-4 text-red-600" />,
+    };
+    return iconMap[config.icon] || <Info className="h-4 w-4 text-gray-600" />;
   };
 
   const getStatusColor = (issueIndex: number) => {
@@ -156,7 +136,7 @@ export const IssuesSidebar = forwardRef<IssuesSidebarRef, IssuesSidebarProps>(({
                         </div>
                         <Badge 
                           variant="outline" 
-                          className={`text-xs ${getSeverityColor(issue.severity)}`}
+                          className={`text-xs ${getSeverityBadgeClasses(issue.severity)}`}
                         >
                           {getSeverityLabel(issue.severity)}
                         </Badge>

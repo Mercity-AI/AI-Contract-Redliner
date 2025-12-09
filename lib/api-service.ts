@@ -1,35 +1,50 @@
-export interface RedlineIssue {
-  issue_name: string;
-  line_range: {
-    start: string;
-    end: string;
-  };
-  severity: number;
-  issue_description: string;
-  issue_fix: string;
-  replace_with: string;
+/**
+ * API service functions for interacting with the contract redlining API
+ */
+
+import type { RedlineRequest, RedlineResponse } from '@/types/redline';
+
+interface ApiError {
+  error?: string;
 }
 
-export interface RedlineRequest {
-  preferences: string;
-  contract: string;
+/**
+ * Validates request parameters before making API calls
+ */
+function validateRequest(preferences: string, contract: string): void {
+  if (!preferences?.trim()) {
+    throw new Error('Preferences cannot be empty');
+  }
+  if (!contract?.trim()) {
+    throw new Error('Contract text cannot be empty');
+  }
 }
 
-export interface RedlineResponse {
-  issues: RedlineIssue[];
-  summary: {
-    total_issues: number;
-    high_severity_issues: number;
-    medium_severity_issues: number;
-    low_severity_issues: number;
-    average_severity: number;
-  };
+/**
+ * Handles API errors consistently
+ */
+async function handleApiError(response: Response): Promise<never> {
+  let errorMessage = `HTTP error! status: ${response.status}`;
+  try {
+    const errorData: ApiError = await response.json();
+    if (errorData.error) {
+      errorMessage = errorData.error;
+    }
+  } catch {
+    // If JSON parsing fails, use default error message
+  }
+  throw new Error(errorMessage);
 }
 
-export const analyzeContract = async (
+/**
+ * Analyzes a contract against user preferences using the real API endpoint
+ */
+export async function analyzeContract(
   preferences: string,
   contract: string
-): Promise<RedlineResponse> => {
+): Promise<RedlineResponse> {
+  validateRequest(preferences, contract);
+
   try {
     const response = await fetch('/api/redline', {
       method: 'POST',
@@ -39,28 +54,32 @@ export const analyzeContract = async (
       body: JSON.stringify({
         preferences,
         contract,
-      }),
+      } satisfies RedlineRequest),
     });
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+      await handleApiError(response);
     }
 
     const data: RedlineResponse = await response.json();
     return data;
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Failed to analyze contract: ${error.message}`);
+      throw error;
     }
     throw new Error('Failed to analyze contract: Unknown error');
   }
-};
+}
 
-export const analyzeContractMock = async (
+/**
+ * Analyzes a contract using the mock API endpoint (for testing)
+ */
+export async function analyzeContractMock(
   preferences: string,
   contract: string
-): Promise<RedlineResponse> => {
+): Promise<RedlineResponse> {
+  validateRequest(preferences, contract);
+
   try {
     const response = await fetch('/api/redline_mock', {
       method: 'POST',
@@ -70,25 +89,27 @@ export const analyzeContractMock = async (
       body: JSON.stringify({
         preferences,
         contract,
-      }),
+      } satisfies RedlineRequest),
     });
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+      await handleApiError(response);
     }
 
     const data: RedlineResponse = await response.json();
     return data;
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Failed to analyze contract: ${error.message}`);
+      throw error;
     }
     throw new Error('Failed to analyze contract: Unknown error');
   }
-};
+}
 
-export const healthCheck = async (): Promise<{ status: string; service: string }> => {
+/**
+ * Checks the health status of the API
+ */
+export async function healthCheck(): Promise<{ status: string; service: string }> {
   try {
     const response = await fetch('/api/health');
     if (!response.ok) {
@@ -96,6 +117,9 @@ export const healthCheck = async (): Promise<{ status: string; service: string }
     }
     return await response.json();
   } catch (error) {
-    throw new Error('API health check failed');
+    if (error instanceof Error) {
+      throw new Error(`API health check failed: ${error.message}`);
+    }
+    throw new Error('API health check failed: Unknown error');
   }
-}; 
+} 

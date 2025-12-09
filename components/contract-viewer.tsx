@@ -3,7 +3,9 @@ import ReactMarkdown from 'react-markdown';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Info } from 'lucide-react';
-import { RedlineIssue } from '@/app/results/page';
+import type { RedlineIssue } from '@/types/redline';
+import { findTextRanges } from '@/utils/contract-text';
+import { getSeverityColorClasses, getSeverityLabel } from '@/utils/severity';
 
 export interface ContractViewerRef {
   scrollToHighlight: (issueIndex: number) => void;
@@ -47,78 +49,9 @@ export const ContractViewer = forwardRef<ContractViewerRef, ContractViewerProps>
     }
   }));
 
-  const findTextRanges = (text: string, startWords: string, endWords: string) => {
-    // First try exact matching (original logic)
-    const lowerText = text.toLowerCase();
-    const lowerStart = startWords.toLowerCase();
-    const lowerEnd = endWords.toLowerCase();
-    
-    let startIndex = lowerText.indexOf(lowerStart);
-    if (startIndex !== -1) {
-      const endIndex = lowerText.indexOf(lowerEnd, startIndex);
-      if (endIndex !== -1) {
-        return {
-          start: startIndex,
-          end: endIndex + endWords.length,
-        };
-      }
-    }
+import { findTextRanges } from '@/utils/contract-text';
 
-    // If exact match fails, try flexible regex-based matching
-    const escapeRegex = (str: string) => {
-      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    };
-
-    const createFlexiblePattern = (phrase: string) => {
-      // Split phrase into words and escape them
-      const words = phrase.trim().split(/\s+/).map(word => escapeRegex(word));
-      
-      // Join words with very limited flexible spacing (only whitespace and basic punctuation)
-      return words.join('\\s*[\\s.,;:!?()\\[\\]\\-*"\']*\\s*');
-    };
-
-    const flexibleStartPattern = createFlexiblePattern(startWords);
-    const flexibleEndPattern = createFlexiblePattern(endWords);
-
-    // Try to find start with flexible pattern
-    const startRegex = new RegExp(flexibleStartPattern, 'i');
-    const startMatch = text.match(startRegex);
-    
-    if (!startMatch) return null;
-
-    const flexibleStartIndex = startMatch.index!;
-    
-    // Search for end pattern from start position
-    const textFromStart = text.slice(flexibleStartIndex);
-    const endRegex = new RegExp(flexibleEndPattern, 'i');
-    const endMatch = textFromStart.match(endRegex);
-    
-    if (!endMatch) return null;
-
-    const flexibleEndIndex = flexibleStartIndex + endMatch.index! + endMatch[0].length;
-
-    return {
-      start: flexibleStartIndex,
-      end: flexibleEndIndex,
-    };
-  };
-
-  const getSeverityColor = (severity: number, isAccepted: boolean, isRejected: boolean) => {
-    // For rejected items, reduce overall opacity
-    const opacity = isRejected ? 'opacity-50' : '';
-    
-    if (isAccepted) return `bg-green-100 border border-green-500 text-green-900 ${opacity}`;
-    if (isRejected) return `bg-red-100 border border-red-500 text-red-900 ${opacity}`;
-    
-    switch (severity) {
-      case 5: return `bg-red-50 border border-red-300 text-red-800 ${opacity}`;
-      case 4: return `bg-orange-50 border border-orange-300 text-orange-800 ${opacity}`;
-      case 3: return `bg-yellow-50 border border-yellow-300 text-yellow-800 ${opacity}`;
-      case 2: return `bg-blue-50 border border-blue-300 text-blue-800 ${opacity}`;
-      case 1: return `bg-gray-50 border border-gray-300 text-gray-800 ${opacity}`;
-      default: return `bg-gray-50 border border-gray-300 text-gray-800 ${opacity}`;
-    }
-  };
+import { getSeverityColorClasses } from '@/utils/severity';
 
   const processContractWithHighlights = () => {
     // First, find all highlight ranges in the original text
@@ -209,7 +142,7 @@ export const ContractViewer = forwardRef<ContractViewerRef, ContractViewerProps>
       
       // Store the actual HTML element for this placeholder
       const markElement = `<mark 
-        class="highlight-mark cursor-pointer px-2 py-1 rounded-md transition-all duration-200 font-medium ${getSeverityColor(highlight.issue.severity, isAccepted, isRejected)} ${isSelected ? 'ring-2 ring-primary ring-offset-1' : ''}"
+        class="highlight-mark cursor-pointer px-2 py-1 rounded-md transition-all duration-200 font-medium ${getSeverityColorClasses(highlight.issue.severity, isAccepted, isRejected)} ${isSelected ? 'ring-2 ring-primary ring-offset-1' : ''}"
         data-issue-index="${highlight.issueIndex}"
         data-tooltip="${highlight.issue.issue_name}"
         style="white-space: pre-wrap; line-height: inherit;"
@@ -324,10 +257,7 @@ export const ContractViewer = forwardRef<ContractViewerRef, ContractViewerProps>
                 {issues[hoveredIssue].issue_name}
               </div>
               <div className="text-xs text-muted-foreground mb-2">
-                Severity: {issues[hoveredIssue].severity === 5 ? 'Critical' : 
-                          issues[hoveredIssue].severity === 4 ? 'High' :
-                          issues[hoveredIssue].severity === 3 ? 'Medium' :
-                          issues[hoveredIssue].severity === 2 ? 'Low' : 'Info'}
+                Severity: {getSeverityLabel(issues[hoveredIssue].severity)}
               </div>
               <div className="text-xs">
                 {issues[hoveredIssue].issue_description}

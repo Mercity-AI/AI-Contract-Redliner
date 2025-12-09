@@ -8,30 +8,13 @@ import { ArrowLeft, AlertTriangle } from 'lucide-react';
 import { ContractViewer, ContractViewerRef } from '@/components/contract-viewer';
 import { IssuesSidebar, IssuesSidebarRef } from '@/components/issues-sidebar';
 import { useToast } from '@/hooks/use-toast';
-
-export interface RedlineIssue {
-  issue_name: string;
-  line_range: {
-    start: string;
-    end: string;
-  };
-  severity: number;
-  issue_description: string;
-  issue_fix: string;
-  replace_with: string;
-}
+import type { RedlineIssue, RedlineSummary } from '@/types/redline';
 
 interface ContractData {
   originalContract: string;
   preferences: string;
   issues: RedlineIssue[];
-  summary?: {
-    total_issues: number;
-    high_severity_issues: number;
-    medium_severity_issues: number;
-    low_severity_issues: number;
-    average_severity: number;
-  };
+  summary?: RedlineSummary;
 }
 
 export default function ContractResults() {
