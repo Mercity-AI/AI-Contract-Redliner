@@ -1,17 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
-
-export interface RedlineRequest {
-  preferences: string;
-  contract: string;
-}
+import type { RedlineRequest, RedlineResponse } from '@/types/redline';
 
 export async function POST(request: NextRequest) {
   try {
-    const { preferences, contract }: RedlineRequest = await request.json();
-
-    if (!preferences || !contract) {
+    let body: RedlineRequest;
+    try {
+      body = await request.json();
+    } catch (error) {
       return NextResponse.json(
-        { error: 'Both preferences and contract are required' },
+        { error: 'Invalid JSON in request body' },
+        { status: 400 }
+      );
+    }
+
+    const { preferences, contract } = body;
+
+    if (!preferences?.trim() || !contract?.trim()) {
+      return NextResponse.json(
+        { error: 'Both preferences and contract are required and cannot be empty' },
         { status: 400 }
       );
     }
@@ -110,8 +116,13 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('Error processing mock redline request:', error);
+    
+    const errorMessage = error instanceof Error 
+      ? error.message 
+      : 'Internal server error';
+    
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: errorMessage },
       { status: 500 }
     );
   }

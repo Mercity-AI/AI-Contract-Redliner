@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { FileText, Settings, ArrowRight, Wifi, WifiOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { validateRedlineRequest } from '@/utils/validation';
 
 export default function ContractInput() {
   const [preferences, setPreferences] = useState('I want to minimize liability, ensure clear termination clauses, and protect intellectual property rights. I prefer 30-day notice periods and want to avoid unlimited liability exposure.');
@@ -61,12 +62,9 @@ This agreement shall be governed by the laws of [STATE].`);
   useEffect(() => {
     const checkApiHealth = async () => {
       try {
-        const response = await fetch('/api/health');
-        if (response.ok) {
-          setApiStatus('connected');
-        } else {
-          setApiStatus('disconnected');
-        }
+        const { healthCheck } = await import('@/lib/api-service');
+        await healthCheck();
+        setApiStatus('connected');
       } catch (error) {
         setApiStatus('disconnected');
         console.warn('API health check failed:', error);
@@ -77,10 +75,11 @@ This agreement shall be governed by the laws of [STATE].`);
   }, []);
 
   const handleSubmit = async () => {
-    if (!preferences.trim() || !contract.trim()) {
+    const validation = validateRedlineRequest(preferences, contract);
+    if (!validation.isValid) {
       toast({
-        title: "Missing Information",
-        description: "Please provide both user preferences and contract text.",
+        title: "Validation Error",
+        description: validation.errors.join('. '),
         variant: "destructive",
       });
       return;
@@ -89,24 +88,8 @@ This agreement shall be governed by the laws of [STATE].`);
     setIsLoading(true);
     
     try {
-      // Call the Next.js API endpoint
-      const response = await fetch('/api/redline', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          preferences,
-          contract,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
+      const { analyzeContract } = await import('@/lib/api-service');
+      const data = await analyzeContract(preferences, contract);
       
       // Store data in sessionStorage for the results page
       sessionStorage.setItem('contractData', JSON.stringify({

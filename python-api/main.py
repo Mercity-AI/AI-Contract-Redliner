@@ -1,9 +1,18 @@
-from fastapi import FastAPI, HTTPException
+"""
+FastAPI application for contract redlining service.
+"""
+
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
 import json
+import logging
 from redliner import redline
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Contract Redliner API",
@@ -38,14 +47,12 @@ class RedlineResponse(BaseModel):
 
 
 @app.post("/redline_mock", response_model=RedlineResponse)
-async def redline_mock(request: RedlineRequest):
+async def redline_mock(request: RedlineRequest) -> RedlineResponse:
     """
-    Analyze a contract against user preferences and return identified issues.
+    Mock endpoint that returns sample redlining data for testing.
     
-    This endpoint takes user preferences and contract text, then uses AI to identify
-    potential issues that conflict with the user's preferences.
-
-    return RedlineResponse(issues=[], summary={})
+    This endpoint returns hardcoded mock data without calling the AI model.
+    Useful for development and testing when the AI service is unavailable.
     """
 
     model_resp = {
@@ -142,7 +149,7 @@ async def redline_mock(request: RedlineRequest):
 
 
 @app.post("/redline", response_model=RedlineResponse)
-async def redline_contract(request: RedlineRequest):
+async def redline_contract(request: RedlineRequest) -> RedlineResponse:
     """
     Analyze a contract against user preferences and return identified issues.
     
@@ -150,6 +157,8 @@ async def redline_contract(request: RedlineRequest):
     potential issues that conflict with the user's preferences.
     """
     try:
+        logger.info("Processing redline request")
+        
         # Call the redline function from redliner.py
         result = redline(request.preferences, request.contract)
         
@@ -157,17 +166,29 @@ async def redline_contract(request: RedlineRequest):
         if isinstance(result, str):
             try:
                 result = json.loads(result)
-            except json.JSONDecodeError:
-                raise HTTPException(status_code=500, detail="Invalid response format from AI model")
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse JSON response: {e}")
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Invalid response format from AI model"
+                )
         
         # Ensure result is a list of issues
         if not isinstance(result, list):
-            raise HTTPException(status_code=500, detail="Unexpected response format from AI model")
+            logger.error(f"Unexpected response format: {type(result)}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Unexpected response format from AI model"
+            )
         
-        # Convert to our Pydantic model format
+        # Convert to our Pydantic model format with validation
         issues = []
-        for item in result:
-            if isinstance(item, dict):
+        for idx, item in enumerate(result):
+            if not isinstance(item, dict):
+                logger.warning(f"Skipping invalid item at index {idx}: not a dictionary")
+                continue
+                
+            try:
                 issue = IssueItem(
                     issue_name=item.get("issue_name", "Unknown Issue"),
                     line_range=item.get("line_range", {"start": "", "end": ""}),
@@ -177,6 +198,9 @@ async def redline_contract(request: RedlineRequest):
                     replace_with=item.get("replace_with", "")
                 )
                 issues.append(issue)
+            except Exception as e:
+                logger.warning(f"Skipping invalid issue at index {idx}: {e}")
+                continue
         
         # Create summary statistics
         summary = {
@@ -187,14 +211,27 @@ async def redline_contract(request: RedlineRequest):
             "average_severity": sum(i.severity for i in issues) / len(issues) if issues else 0
         }
         
+        logger.info(f"Successfully processed {len(issues)} issues")
         return RedlineResponse(issues=issues, summary=summary)
         
+    except HTTPException:
+        raise
+    except ValueError as e:
+        logger.error(f"Validation error: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error processing request: {str(e)}")
+        logger.error(f"Unexpected error processing request: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error processing request: {str(e)}"
+        )
 
 @app.get("/health")
-async def health_check():
-    """Health check endpoint"""
+async def health_check() -> Dict[str, str]:
+    """Health check endpoint for monitoring service availability."""
     return {"status": "healthy", "service": "Contract Redliner API"}
 
 @app.get("/")
